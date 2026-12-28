@@ -31,6 +31,16 @@ app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 app.use(morgan(config.nodeEnv === 'production' ? 'combined' : 'dev'));
 app.use('/api', apiLimiter);
 
+// Friendly root status route
+app.get('/', (_req, res) => {
+  res.json({
+    success: true,
+    service: 'Complete Interview Assistant API',
+    status: 'online',
+    health: '/api/health',
+  });
+});
+
 // Health & integration status endpoint (never exposes secrets)
 app.get('/api/health', (_req, res) => {
   res.json({

@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: complete-interview-assistant-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CODE_EXECUTION_PROVIDER
+        value: wandbox
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FRONTEND_ORIGIN
+        sync: false
