@@ -72,6 +72,16 @@ export default function InterviewPage() {
   const audioCtxRef = useRef(null);
   const audioRafRef = useRef(null);
   const speakFallbackTimerRef = useRef(null);
+  const isListeningRef = useRef(false);
+  const isSpeakingRef = useRef(false);
+
+  useEffect(() => {
+    isListeningRef.current = isListening;
+  }, [isListening]);
+
+  useEffect(() => {
+    isSpeakingRef.current = isSpeaking;
+  }, [isSpeaking]);
 
   // Cleanup camera & audio streams on unmount
   useEffect(() => {
@@ -214,18 +224,23 @@ export default function InterviewPage() {
         const avg = data.reduce((sum, v) => sum + v, 0) / data.length;
         const level = Math.min(100, Math.round(avg * 1.6));
         setAudioLevel(level);
-        audioSamplesRef.current.push(level);
-        if (audioSamplesRef.current.length > 60) {
-          audioSamplesRef.current.shift();
-        }
-        const runningAvg = Math.round(
-          audioSamplesRef.current.reduce((s, n) => s + n, 0) / audioSamplesRef.current.length
-        );
-        setAvgAudioLevel(runningAvg);
 
-        if (level >= 68 && Date.now() - lastAlertRef.current > 4000) {
-          lastAlertRef.current = Date.now();
-          setNoiseAlerts((c) => c + 1);
+        // Only count ambient noise & trigger alerts when NEITHER the user is answering NOR the AI is speaking
+        const ignoreExpectedVoice = isListeningRef.current || isSpeakingRef.current;
+        if (!ignoreExpectedVoice) {
+          audioSamplesRef.current.push(level);
+          if (audioSamplesRef.current.length > 60) {
+            audioSamplesRef.current.shift();
+          }
+          const runningAvg = Math.round(
+            audioSamplesRef.current.reduce((s, n) => s + n, 0) / audioSamplesRef.current.length
+          );
+          setAvgAudioLevel(runningAvg);
+
+          if (level >= 68 && Date.now() - lastAlertRef.current > 4000) {
+            lastAlertRef.current = Date.now();
+            setNoiseAlerts((c) => c + 1);
+          }
         }
         audioRafRef.current = requestAnimationFrame(tick);
       };
@@ -356,12 +371,15 @@ export default function InterviewPage() {
     }
   };
 
-  const noiseLabel =
-    audioLevel >= 65
-      ? { text: 'High Ambient Noise', color: '#f87171' }
-      : audioLevel >= 30
-      ? { text: 'Active Speech / Sound', color: '#38bdf8' }
-      : { text: 'Quiet Room', color: '#34d399' };
+  const noiseLabel = isListening
+    ? { text: "Paused (You're Speaking)", color: '#38bdf8' }
+    : isSpeaking
+    ? { text: 'Paused (AI Speaking)', color: '#c4b5fd' }
+    : audioLevel >= 68
+    ? { text: 'Background Noise Alert!', color: '#f87171' }
+    : audioLevel >= 30
+    ? { text: 'Moderate Background Sound', color: '#fbbf24' }
+    : { text: 'Quiet Room', color: '#34d399' };
 
   return (
     <div
