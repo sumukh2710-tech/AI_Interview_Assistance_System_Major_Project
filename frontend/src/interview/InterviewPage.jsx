@@ -5,12 +5,16 @@ import {
   MicOff,
   Volume2,
   VolumeX,
+  Video,
+  VideoOff,
+  Radio,
   Send,
   ArrowRight,
   Clock,
   MessageSquare,
   AlertCircle,
   CheckCircle2,
+  Play,
 } from 'lucide-react';
 import ThreeInterviewerCanvas from './ThreeInterviewerCanvas';
 import CircularGauge from '../components/CircularGauge';
@@ -50,9 +54,39 @@ export default function InterviewPage() {
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [ttsMuted, setTtsMuted] = useState(false);
+
+  // Camera & Ambient Sound Monitor state
+  const [cameraStream, setCameraStream] = useState(null);
+  const [audioMonitorOn, setAudioMonitorOn] = useState(false);
+  const [audioLevel, setAudioLevel] = useState(0); // 0 - 100
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
   const recognitionRef = useRef(null);
+  const audioStreamRef = useRef(null);
+  const audioCtxRef = useRef(null);
+  const audioRafRef = useRef(null);
+  const speakFallbackTimerRef = useRef(null);
+
+  // Cleanup camera & audio streams on unmount
+  useEffect(() => {
+    return () => {
+      if (cameraStream) {
+        cameraStream.getTracks().forEach((t) => t.stop());
+      }
+      if (audioRafRef.current) cancelAnimationFrame(audioRafRef.current);
+      if (audioStreamRef.current) {
+        audioStreamRef.current.getTracks().forEach((t) => t.stop());
+      }
+      if (audioCtxRef.current) {
+        audioCtxRef.current.close().catch(() => {});
+      }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      if (speakFallbackTimerRef.current) clearTimeout(speakFallbackTimerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Elapsed timer during live interview
   useEffect(() => {
@@ -61,17 +95,45 @@ export default function InterviewPage() {
     return () => clearInterval(id);
   }, [phase]);
 
-  // Text-to-speech helper
-  const speakQuestion = (text) => {
-    if (ttsMuted || !('speechSynthesis' in window) || !text) return;
+  // Text-to-speech with visible talking animation & voice selection
+  const speakQuestion = (text, force = false) => {
+    if ((!force && ttsMuted) || !text) return;
+    if (!('speechSynthesis' in window)) {
+      // Visual talking animation fallback even if TTS isn't supported
+      setIsSpeaking(true);
+      if (speakFallbackTimerRef.current) clearTimeout(speakFallbackTimerRef.current);
+      speakFallbackTimerRef.current = setTimeout(() => setIsSpeaking(false), 3200);
+      return;
+    }
+
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
+      const voices = window.speechSynthesis.getVoices();
+      const preferred =
+        voices.find((v) => /en-(IN|US|GB)/i.test(v.lang) && /natural|neural|google|microsoft|zira|aria|david/i.test(v.name)) ||
+        voices.find((v) => /^en/i.test(v.lang));
+      if (preferred) utter.voice = preferred;
+
       utter.rate = 0.98;
-      utter.pitch = 1.02;
+      utter.pitch = 1.0;
+
+      // Start talking animation immediately so user sees movement even if browser delays onstart
+      setIsSpeaking(true);
+      if (speakFallbackTimerRef.current) clearTimeout(speakFallbackTimerRef.current);
+      const estDurationMs = Math.min(18000, Math.max(3000, text.length * 68));
+      speakFallbackTimerRef.current = setTimeout(() => setIsSpeaking(false), estDurationMs);
+
       utter.onstart = () => setIsSpeaking(true);
-      utter.onend = () => setIsSpeaking(false);
-      utter.onerror = () => setIsSpeaking(false);
+      utter.onend = () => {
+        if (speakFallbackTimerRef.current) clearTimeout(speakFallbackTimerRef.current);
+        setIsSpeaking(false);
+      };
+      utter.onerror = () => {
+        if (speakFallbackTimerRef.current) clearTimeout(speakFallbackTimerRef.current);
+        setIsSpeaking(false);
+      };
+
       window.speechSynthesis.speak(utter);
     } catch (_ignore) {
       setIsSpeaking(false);
@@ -86,11 +148,79 @@ export default function InterviewPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentQuestion?._id, phase]);
 
+  // Toggle Candidate Camera (PiP preview)
+  const toggleCamera = async () => {
+    if (cameraStream) {
+      cameraStream.getTracks().forEach((t) => t.stop());
+      setCameraStream(null);
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError('Camera API is not supported in this browser.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      setCameraStream(stream);
+      setError('');
+    } catch (_err) {
+      setError('Camera permission was denied. Allow camera access in your browser address bar to enable self-view.');
+    }
+  };
+
+  // Toggle Ambient Sound / 360° Noise Monitor (Web Audio AnalyserNode)
+  const toggleAudioMonitor = async () => {
+    if (audioMonitorOn) {
+      if (audioRafRef.current) cancelAnimationFrame(audioRafRef.current);
+      if (audioStreamRef.current) {
+        audioStreamRef.current.getTracks().forEach((t) => t.stop());
+        audioStreamRef.current = null;
+      }
+      if (audioCtxRef.current) {
+        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
+      setAudioMonitorOn(false);
+      setAudioLevel(0);
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError('Microphone monitoring is not supported in this browser.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+
+      audioStreamRef.current = stream;
+      audioCtxRef.current = ctx;
+      setAudioMonitorOn(true);
+      setError('');
+
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const tick = () => {
+        analyser.getByteFrequencyData(data);
+        const avg = data.reduce((sum, v) => sum + v, 0) / data.length;
+        setAudioLevel(Math.min(100, Math.round(avg * 1.6)));
+        audioRafRef.current = requestAnimationFrame(tick);
+      };
+      tick();
+    } catch (_err) {
+      setError('Microphone permission was denied. Allow mic access to enable ambient sound monitoring.');
+    }
+  };
+
   // Toggle Speech-to-Text
   const toggleListening = () => {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
-      setError('Speech recognition is not supported in this browser. You can type your answer directly below.');
+      setError('Speech recognition is not supported in this browser. Please use Chrome/Edge or type directly below.');
       return;
     }
 
@@ -180,6 +310,10 @@ export default function InterviewPage() {
   const handleFinish = async () => {
     if (!session) return;
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (cameraStream) {
+      cameraStream.getTracks().forEach((t) => t.stop());
+      setCameraStream(null);
+    }
     setLoading(true);
     setError('');
     try {
@@ -194,6 +328,13 @@ export default function InterviewPage() {
       setLoading(false);
     }
   };
+
+  const noiseLabel =
+    audioLevel >= 65
+      ? { text: 'High Ambient Noise', color: '#f87171' }
+      : audioLevel >= 30
+      ? { text: 'Active Speech / Sound', color: '#38bdf8' }
+      : { text: 'Quiet Room', color: '#34d399' };
 
   return (
     <div
@@ -241,7 +382,7 @@ export default function InterviewPage() {
             <div className="glass-card" style={{ padding: '28px 30px' }}>
               <h1 className="page-title" style={{ fontSize: '1.75rem' }}>3D AI Interview Setup</h1>
               <p className="page-subtitle">
-                Questions are dynamically generated by Google Gemini based on your uploaded resume, skills, and selected interview type.
+                Every interview begins with a self-introduction, followed by dynamic Gemini questions tailored to your resume, skills, and answers.
               </p>
 
               <form onSubmit={handleStartInterview} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -314,37 +455,95 @@ export default function InterviewPage() {
           </div>
         )}
 
-        {/* LIVE STUDIO PHASE (matches reference screenshot!) */}
+        {/* LIVE STUDIO PHASE */}
         {phase === 'live' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.85fr) 310px', gap: 20, alignItems: 'stretch' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.85fr) 320px', gap: 20, alignItems: 'stretch' }}>
             {/* Main 3D Stage */}
-            <div className="dark-glass-card" style={{ position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', minHeight: 560 }}>
+            <div className="dark-glass-card" style={{ position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', minHeight: 590 }}>
               {/* Top-left Status Pills */}
-              <div style={{ position: 'absolute', top: 14, left: 16, zIndex: 10, display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div style={{ position: 'absolute', top: 14, left: 16, zIndex: 10, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <span style={{ background: 'rgba(16,185,129,0.22)', border: '1px solid rgba(52,211,153,0.5)', color: '#a7f3d0', padding: '4px 12px', borderRadius: 999, fontSize: '0.76rem', fontWeight: 700 }}>
                   ● LIVE AI
                 </span>
                 <span style={{ background: 'rgba(255,255,255,0.14)', color: '#fff', padding: '4px 12px', borderRadius: 999, fontSize: '0.78rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                   <Clock size={13} /> {formatTimer(elapsedSeconds)}
                 </span>
+                <button
+                  type="button"
+                  onClick={toggleCamera}
+                  style={{
+                    background: cameraStream ? 'rgba(16,185,129,0.25)' : 'rgba(255,255,255,0.14)',
+                    border: cameraStream ? '1px solid rgba(52,211,153,0.5)' : '1px solid rgba(255,255,255,0.22)',
+                    color: '#fff',
+                    padding: '4px 12px',
+                    borderRadius: 999,
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {cameraStream ? <Video size={13} /> : <VideoOff size={13} />}
+                  {cameraStream ? 'Camera On' : 'Enable Camera'}
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleAudioMonitor}
+                  style={{
+                    background: audioMonitorOn ? 'rgba(20,210,235,0.24)' : 'rgba(255,255,255,0.14)',
+                    border: audioMonitorOn ? '1px solid rgba(34,211,238,0.6)' : '1px solid rgba(255,255,255,0.22)',
+                    color: '#fff',
+                    padding: '4px 12px',
+                    borderRadius: 999,
+                    fontSize: '0.76rem',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Radio size={13} />
+                  {audioMonitorOn ? 'Sound Monitor On' : 'Sound Monitor'}
+                </button>
               </div>
 
               {/* 3D Humanoid Canvas */}
-              <div style={{ flex: 1, minHeight: 360 }}>
-                <ThreeInterviewerCanvas isSpeaking={isSpeaking} state={loading ? 'thinking' : 'idle'} />
+              <div style={{ flex: 1, minHeight: 390 }}>
+                <ThreeInterviewerCanvas
+                  isSpeaking={isSpeaking}
+                  state={loading ? 'thinking' : 'idle'}
+                  cameraStream={cameraStream}
+                  audioLevel={audioLevel}
+                />
               </div>
 
-              {/* Question Overlay & Answer Controls */}
-              <div style={{ position: 'relative', zIndex: 10, padding: '16px 20px', background: 'rgba(14, 17, 44, 0.88)', borderTop: '1px solid rgba(138,130,255,0.28)' }}>
-                <div style={{ marginBottom: 12 }}>
-                  <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#5ee7ff', marginBottom: 4 }}>
-                    {currentQuestion
-                      ? `Question ${currentQuestion.orderIndex} of ${session?.maxQuestions} • ${currentQuestion.category}`
-                      : 'All scheduled questions answered! Click Finish Interview to generate your report.'}
+              {/* Question Overlay & Spacious Answer Box */}
+              <div style={{ position: 'relative', zIndex: 10, padding: '16px 20px', background: 'rgba(14, 17, 44, 0.9)', borderTop: '1px solid rgba(138,130,255,0.28)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 12 }}>
+                  <div>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#5ee7ff', marginBottom: 4 }}>
+                      {currentQuestion
+                        ? `Question ${currentQuestion.orderIndex} of ${session?.maxQuestions} • ${currentQuestion.category}`
+                        : 'All scheduled questions answered! Click Finish Interview to generate your report.'}
+                    </div>
+                    <p style={{ fontSize: '1.02rem', fontWeight: 600, color: '#fff', lineHeight: 1.45 }}>
+                      {currentQuestion?.questionText || 'Thank you for completing all questions.'}
+                    </p>
                   </div>
-                  <p style={{ fontSize: '1.02rem', fontWeight: 600, color: '#fff', lineHeight: 1.45 }}>
-                    {currentQuestion?.questionText || 'Thank you for completing all questions.'}
-                  </p>
+                  {currentQuestion && (
+                    <button
+                      type="button"
+                      onClick={() => speakQuestion(currentQuestion.questionText, true)}
+                      className="btn btn-glass"
+                      style={{ padding: '7px 13px', fontSize: '0.78rem', flexShrink: 0 }}
+                      title="Hear AI interviewer speak this question"
+                    >
+                      <Play size={13} /> Hear Question
+                    </button>
+                  )}
                 </div>
 
                 {currentQuestion && (
@@ -362,7 +561,7 @@ export default function InterviewPage() {
                       placeholder={
                         isListening
                           ? 'Listening carefully... speak your answer and watch your words appear here live!'
-                          : 'Click the mic to speak your answer, or type your full response here so you can clearly review what you say (Ctrl+Enter to send)...'
+                          : 'Click Speak to dictate your answer, or type your full response here so you can clearly review what you say (Ctrl+Enter to send)...'
                       }
                       style={{
                         width: '100%',
@@ -393,7 +592,6 @@ export default function InterviewPage() {
                           onClick={toggleListening}
                           className={`btn ${isListening ? 'btn-danger' : 'btn-glass'}`}
                           style={{ padding: '9px 14px', fontSize: '0.84rem' }}
-                          title={isListening ? 'Stop voice recording' : 'Answer using microphone'}
                         >
                           {isListening ? <MicOff size={16} /> : <Mic size={16} />}
                           <span>{isListening ? 'Stop Mic' : 'Speak'}</span>
@@ -403,6 +601,7 @@ export default function InterviewPage() {
                           onClick={() => {
                             setTtsMuted((m) => !m);
                             if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+                            setIsSpeaking(false);
                           }}
                           className="btn btn-glass"
                           style={{ padding: '9px 13px' }}
@@ -432,8 +631,8 @@ export default function InterviewPage() {
               </div>
             </div>
 
-            {/* Right Floating Live Feedback Panel (matches reference screenshot!) */}
-            <aside className="dark-glass-card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {/* Right Floating Live Feedback & Ambient Audio Panel */}
+            <aside className="dark-glass-card" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
                 <h2 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#fff', marginBottom: 4 }}>Live Feedback</h2>
                 <p style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
@@ -441,7 +640,7 @@ export default function InterviewPage() {
                 </p>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, background: 'rgba(255,255,255,0.05)', borderRadius: 14, padding: 14 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 11, background: 'rgba(255,255,255,0.05)', borderRadius: 14, padding: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <span style={{ fontSize: '0.84rem', fontWeight: 600, color: '#e2e8f0' }}>Relevance</span>
                   <span style={{ fontWeight: 800, color: '#5ee7ff' }}>{liveEval ? `${liveEval.relevance}%` : '—'}</span>
@@ -458,6 +657,30 @@ export default function InterviewPage() {
                   <span style={{ fontSize: '0.84rem', fontWeight: 600, color: '#e2e8f0' }}>Delivery Indicators</span>
                   <span style={{ fontWeight: 800, color: '#38bdf8' }}>{liveEval ? `${liveEval.deliveryIndicators}%` : '—'}</span>
                 </div>
+              </div>
+
+              {/* Ambient Sound Activity Meter */}
+              <div style={{ background: 'rgba(255,255,255,0.05)', borderRadius: 14, padding: 13 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#e2e8f0' }}>Ambient Sound Monitor</span>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 700, color: audioMonitorOn ? noiseLabel.color : '#94a3b8' }}>
+                    {audioMonitorOn ? noiseLabel.text : 'Off'}
+                  </span>
+                </div>
+                <div style={{ height: 8, borderRadius: 99, background: 'rgba(255,255,255,0.1)', overflow: 'hidden', marginBottom: 6 }}>
+                  <div
+                    style={{
+                      width: `${audioMonitorOn ? audioLevel : 0}%`,
+                      height: '100%',
+                      borderRadius: 99,
+                      background: `linear-gradient(90deg, #34d399, ${noiseLabel.color})`,
+                      transition: 'width 0.1s linear',
+                    }}
+                  />
+                </div>
+                <p style={{ fontSize: '0.68rem', color: '#94a3b8', lineHeight: 1.35 }}>
+                  Tracks overall room sound level from your browser mic. True 360° directional detection requires a multi-mic hardware array.
+                </p>
               </div>
 
               {liveEval?.feedback && (

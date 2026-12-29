@@ -2,10 +2,17 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import avatarPortrait from '../assets/card-3d-avatar.jpg';
 
-export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'idle' }) {
+export default function ThreeInterviewerCanvas({
+  isSpeaking = false,
+  state = 'idle',
+  cameraStream = null,
+  audioLevel = 0,
+}) {
   const canvasHostRef = useRef(null);
+  const videoRef = useRef(null);
   const speakingRef = useRef(isSpeaking);
   const stateRef = useRef(state);
+  const audioRef = useRef(audioLevel);
 
   useEffect(() => {
     speakingRef.current = isSpeaking;
@@ -14,6 +21,16 @@ export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'id
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+
+  useEffect(() => {
+    audioRef.current = audioLevel;
+  }, [audioLevel]);
+
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.srcObject = cameraStream || null;
+    }
+  }, [cameraStream]);
 
   useEffect(() => {
     const container = canvasHostRef.current;
@@ -43,7 +60,7 @@ export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'id
     const ring1Mat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.25,
     });
     const ring1 = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.014, 16, 128), ring1Mat);
     ring1.position.set(0, 0.2, -1.2);
@@ -54,35 +71,39 @@ export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'id
       transparent: true,
       opacity: 0.22,
     });
-    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(2.85, 0.01, 16, 128), ring2Mat);
+    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(2.85, 0.012, 16, 128), ring2Mat);
     ring2.position.set(0, 0.2, -1.5);
     scene.add(ring2);
 
     // Subtle 3D flowing wave ribbon
-    const wavePoints = 80;
+    const wavePoints = 84;
     const waveGeo = new THREE.BufferGeometry();
     const wavePos = new Float32Array(wavePoints * 3);
     for (let i = 0; i < wavePoints; i += 1) {
       wavePos[i * 3] = (i / (wavePoints - 1) - 0.5) * 11;
-      wavePos[i * 3 + 1] = -0.35;
+      wavePos[i * 3 + 1] = -0.25;
       wavePos[i * 3 + 2] = -0.9;
     }
     waveGeo.setAttribute('position', new THREE.BufferAttribute(wavePos, 3));
-    const waveMat = new THREE.LineBasicMaterial({
-      color: 0x67e8f9,
-      transparent: true,
-      opacity: 0.42,
-    });
-    const waveLine = new THREE.Line(waveGeo, waveMat);
+    const waveLine = new THREE.Line(
+      waveGeo,
+      new THREE.LineBasicMaterial({
+        color: 0x67e8f9,
+        transparent: true,
+        opacity: 0.45,
+      })
+    );
     scene.add(waveLine);
 
     const wave2Geo = waveGeo.clone();
-    const wave2Mat = new THREE.LineBasicMaterial({
-      color: 0xc084fc,
-      transparent: true,
-      opacity: 0.36,
-    });
-    const wave2Line = new THREE.Line(wave2Geo, wave2Mat);
+    const wave2Line = new THREE.Line(
+      wave2Geo,
+      new THREE.LineBasicMaterial({
+        color: 0xc084fc,
+        transparent: true,
+        opacity: 0.36,
+      })
+    );
     wave2Line.position.y = 0.22;
     scene.add(wave2Line);
 
@@ -100,7 +121,7 @@ export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'id
       pGeo,
       new THREE.PointsMaterial({
         color: 0x7dd3fc,
-        size: 0.042,
+        size: 0.045,
         transparent: true,
         opacity: 0.72,
       })
@@ -113,11 +134,12 @@ export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'id
       const t = clock.getElapsedTime();
       const speaking = speakingRef.current;
       const thinking = stateRef.current === 'thinking';
+      const micEnergy = Math.min(1, audioRef.current / 70);
 
       const wArr = waveGeo.attributes.position.array;
       const w2Arr = wave2Geo.attributes.position.array;
-      const amp = speaking ? 0.38 : thinking ? 0.22 : 0.12;
-      const speed = speaking ? 4.8 : thinking ? 2.5 : 1.1;
+      const amp = speaking ? 0.48 : thinking ? 0.24 : 0.14 + micEnergy * 0.45;
+      const speed = speaking ? 5.6 : thinking ? 2.5 : 1.2 + micEnergy * 2.4;
 
       for (let i = 0; i < wavePoints; i += 1) {
         const x = wArr[i * 3];
@@ -127,13 +149,15 @@ export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'id
       waveGeo.attributes.position.needsUpdate = true;
       wave2Geo.attributes.position.needsUpdate = true;
 
-      ring1.rotation.z = t * (speaking ? 0.32 : 0.09);
-      ring2.rotation.z = -t * (speaking ? 0.22 : 0.06);
-      ring1Mat.opacity = speaking ? 0.45 : thinking ? 0.36 : 0.2;
-      ring2Mat.opacity = speaking ? 0.38 : 0.2;
+      ring1.rotation.z = t * (speaking ? 0.42 : 0.1);
+      ring2.rotation.z = -t * (speaking ? 0.28 : 0.06);
+      const ringScale = 1 + (speaking ? Math.sin(t * 9) * 0.03 : micEnergy * 0.05);
+      ring1.scale.set(ringScale, ringScale, 1);
+      ring1Mat.opacity = speaking ? 0.56 : thinking ? 0.36 : 0.2 + micEnergy * 0.35;
+      ring2Mat.opacity = speaking ? 0.42 : 0.2;
 
-      particles.rotation.y = Math.sin(t * 0.12) * 0.08;
-      particles.position.y = Math.sin(t * 0.3) * 0.08;
+      particles.rotation.y = Math.sin(t * 0.14) * 0.09;
+      particles.position.y = Math.sin(t * 0.35) * 0.08;
 
       renderer.render(scene, camera);
     };
@@ -162,16 +186,16 @@ export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'id
         position: 'relative',
         width: '100%',
         height: '100%',
-        minHeight: 410,
+        minHeight: 420,
         overflow: 'hidden',
         background:
-          'radial-gradient(circle at 50% 35%, rgba(64, 78, 188, 0.55) 0%, rgba(28, 30, 82, 0.92) 56%, rgba(14, 16, 44, 0.98) 100%)',
+          'radial-gradient(circle at 50% 35%, rgba(64, 78, 188, 0.52) 0%, rgba(26, 29, 80, 0.94) 56%, rgba(13, 15, 42, 0.99) 100%)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      {/* Ambient panoramic city-glow backdrop */}
+      {/* Ambient panoramic backdrop glow */}
       <div
         style={{
           position: 'absolute',
@@ -182,44 +206,77 @@ export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'id
         }}
       />
 
-      {/* Photorealistic AI Humanoid Interviewer with subtle breathing motion */}
+      {/* Seamlessly Blended AI Humanoid Interviewer with Talking Animation */}
       <div
         style={{
           position: 'relative',
           zIndex: 2,
-          height: '100%',
-          minHeight: 390,
+          height: 390,
           display: 'flex',
-          alignItems: 'flex-end',
+          alignItems: 'center',
           justifyContent: 'center',
-          paddingTop: 14,
-          paddingBottom: 28,
+          animation: isSpeaking
+            ? 'aiTalkMotion 0.95s ease-in-out infinite'
+            : 'aiBreathe 4.2s ease-in-out infinite',
         }}
       >
         <img
           src={avatarPortrait}
           alt="3D AI Interviewer"
           style={{
-            height: 365,
+            height: 385,
             width: 'auto',
-            maxWidth: '92%',
             objectFit: 'contain',
-            borderRadius: 18,
-            boxShadow: isSpeaking
-              ? '0 0 48px rgba(34, 211, 238, 0.52), 0 0 92px rgba(139, 92, 246, 0.38)'
+            // Soft elliptical vignette removes the square box edges cleanly!
+            maskImage:
+              'radial-gradient(ellipse 68% 78% at 50% 48%, rgba(0,0,0,1) 58%, rgba(0,0,0,0) 99%)',
+            WebkitMaskImage:
+              'radial-gradient(ellipse 68% 78% at 50% 48%, rgba(0,0,0,1) 58%, rgba(0,0,0,0) 99%)',
+            filter: isSpeaking
+              ? 'drop-shadow(0 0 26px rgba(34, 211, 238, 0.45)) brightness(1.06)'
               : state === 'thinking'
-              ? '0 0 36px rgba(167, 139, 250, 0.45)'
-              : '0 20px 60px rgba(8, 10, 32, 0.65)',
-            transform: isSpeaking ? 'scale(1.018)' : 'scale(1)',
-            transition: 'box-shadow 0.35s ease, transform 0.35s ease',
-            maskImage: 'linear-gradient(180deg, rgba(0,0,0,1) 82%, rgba(0,0,0,0) 100%)',
-            WebkitMaskImage: 'linear-gradient(180deg, rgba(0,0,0,1) 82%, rgba(0,0,0,0) 100%)',
-            animation: 'aiBreathe 4.2s ease-in-out infinite',
+              ? 'drop-shadow(0 0 22px rgba(167, 139, 250, 0.42))'
+              : 'drop-shadow(0 18px 34px rgba(6, 8, 28, 0.6))',
+            transition: 'filter 0.3s ease',
           }}
         />
+
+        {/* Animated Holographic Lip-Sync Glow Overlay on Mouth Area */}
+        {isSpeaking && (
+          <div
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              top: '38.8%',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 3,
+              padding: '2px 8px',
+              borderRadius: 999,
+              background: 'rgba(14, 165, 233, 0.28)',
+              boxShadow: '0 0 18px rgba(34, 211, 238, 0.9)',
+              pointerEvents: 'none',
+            }}
+          >
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span
+                key={i}
+                style={{
+                  width: 3,
+                  borderRadius: 99,
+                  background: '#67e8f9',
+                  animation: `aiLipSync 0.34s ease-in-out ${i * 0.06}s infinite alternate`,
+                }}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Live Three.js WebGL Holographic Rings, Waves & Particles Overlay */}
+      {/* Live Three.js WebGL Holographic Rings, Waves & Particles */}
       <div
         ref={canvasHostRef}
         style={{
@@ -230,6 +287,53 @@ export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'id
         }}
       />
 
+      {/* Optional Candidate Camera Self-View (PiP) */}
+      {cameraStream && (
+        <div
+          style={{
+            position: 'absolute',
+            right: 16,
+            bottom: 44,
+            zIndex: 6,
+            width: 158,
+            height: 112,
+            borderRadius: 12,
+            overflow: 'hidden',
+            border: '2px solid rgba(34, 211, 238, 0.72)',
+            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.55)',
+            background: '#0f172a',
+          }}
+        >
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              transform: 'scaleX(-1)',
+            }}
+          />
+          <span
+            style={{
+              position: 'absolute',
+              top: 6,
+              left: 6,
+              background: 'rgba(15, 23, 42, 0.75)',
+              color: '#a7f3d0',
+              fontSize: '0.64rem',
+              fontWeight: 700,
+              padding: '2px 7px',
+              borderRadius: 999,
+            }}
+          >
+            ● You
+          </span>
+        </div>
+      )}
+
       {/* Voice / Status Wave Indicator above Desk */}
       <div
         style={{
@@ -237,15 +341,15 @@ export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'id
           bottom: 42,
           left: '50%',
           transform: 'translateX(-50%)',
-          zIndex: 4,
+          zIndex: 5,
           display: 'flex',
           alignItems: 'center',
           gap: 5,
           padding: '6px 14px',
           borderRadius: 999,
-          background: 'rgba(13, 17, 46, 0.72)',
+          background: 'rgba(13, 17, 46, 0.78)',
           border: isSpeaking
-            ? '1px solid rgba(34, 211, 238, 0.7)'
+            ? '1px solid rgba(34, 211, 238, 0.78)'
             : '1px solid rgba(167, 139, 250, 0.35)',
           backdropFilter: 'blur(8px)',
         }}
@@ -260,12 +364,19 @@ export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'id
               background: isSpeaking ? '#22d3ee' : state === 'thinking' ? '#a78bfa' : '#64748b',
               transition: 'height 0.2s ease',
               animation: isSpeaking
-                ? `aiVoiceBar 0.75s ease-in-out ${bar * 0.1}s infinite alternate`
+                ? `aiVoiceBar 0.55s ease-in-out ${bar * 0.08}s infinite alternate`
                 : 'none',
             }}
           />
         ))}
-        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: isSpeaking ? '#67e8f9' : '#cbd5f5', marginLeft: 4 }}>
+        <span
+          style={{
+            fontSize: '0.73rem',
+            fontWeight: 700,
+            color: isSpeaking ? '#67e8f9' : '#cbd5f5',
+            marginLeft: 4,
+          }}
+        >
           {isSpeaking ? 'AI Speaking' : state === 'thinking' ? 'AI Evaluating...' : 'AI Listening'}
         </span>
       </div>
@@ -290,6 +401,16 @@ export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'id
         @keyframes aiBreathe {
           0%, 100% { transform: translateY(0px) scale(1); }
           50% { transform: translateY(-4px) scale(1.012); }
+        }
+        @keyframes aiTalkMotion {
+          0%, 100% { transform: translateY(0px) rotate(0deg) scale(1.01); }
+          25% { transform: translateY(-5px) rotate(-0.6deg) scale(1.025); }
+          50% { transform: translateY(-2px) rotate(0.4deg) scale(1.018); }
+          75% { transform: translateY(-6px) rotate(0.7deg) scale(1.028); }
+        }
+        @keyframes aiLipSync {
+          0% { height: 2px; opacity: 0.6; }
+          100% { height: 9px; opacity: 1; }
         }
         @keyframes aiVoiceBar {
           0% { height: 5px; }
