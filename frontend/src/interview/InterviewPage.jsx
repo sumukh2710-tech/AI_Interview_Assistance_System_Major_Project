@@ -59,6 +59,10 @@ export default function InterviewPage() {
   const [cameraStream, setCameraStream] = useState(null);
   const [audioMonitorOn, setAudioMonitorOn] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0); // 0 - 100
+  const [noiseAlerts, setNoiseAlerts] = useState(0);
+  const [avgAudioLevel, setAvgAudioLevel] = useState(0);
+  const audioSamplesRef = useRef([]);
+  const lastAlertRef = useRef(0);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -204,10 +208,25 @@ export default function InterviewPage() {
       setError('');
 
       const data = new Uint8Array(analyser.frequencyBinCount);
+      audioSamplesRef.current = [];
       const tick = () => {
         analyser.getByteFrequencyData(data);
         const avg = data.reduce((sum, v) => sum + v, 0) / data.length;
-        setAudioLevel(Math.min(100, Math.round(avg * 1.6)));
+        const level = Math.min(100, Math.round(avg * 1.6));
+        setAudioLevel(level);
+        audioSamplesRef.current.push(level);
+        if (audioSamplesRef.current.length > 60) {
+          audioSamplesRef.current.shift();
+        }
+        const runningAvg = Math.round(
+          audioSamplesRef.current.reduce((s, n) => s + n, 0) / audioSamplesRef.current.length
+        );
+        setAvgAudioLevel(runningAvg);
+
+        if (level >= 68 && Date.now() - lastAlertRef.current > 4000) {
+          lastAlertRef.current = Date.now();
+          setNoiseAlerts((c) => c + 1);
+        }
         audioRafRef.current = requestAnimationFrame(tick);
       };
       tick();
@@ -261,7 +280,15 @@ export default function InterviewPage() {
       setTranscript([]);
       setLiveEval(null);
       setElapsedSeconds(0);
+      setNoiseAlerts(0);
+      setAvgAudioLevel(0);
       setPhase('live');
+      // Auto-start ambient sound monitoring when interview begins
+      if (!audioMonitorOn) {
+        setTimeout(() => {
+          toggleAudioMonitor().catch(() => {});
+        }, 250);
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -659,7 +686,7 @@ export default function InterviewPage() {
                 </div>
               </div>
 
-              {/* Ambient Sound Activity Meter */}
+              {/* Ambient Sound Activity & Analysis Meter */}
               <div style={{ background: 'rgba(255,255,255,0.05)', borderRadius: 14, padding: 13 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                   <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#e2e8f0' }}>Ambient Sound Monitor</span>
@@ -667,7 +694,7 @@ export default function InterviewPage() {
                     {audioMonitorOn ? noiseLabel.text : 'Off'}
                   </span>
                 </div>
-                <div style={{ height: 8, borderRadius: 99, background: 'rgba(255,255,255,0.1)', overflow: 'hidden', marginBottom: 6 }}>
+                <div style={{ height: 8, borderRadius: 99, background: 'rgba(255,255,255,0.1)', overflow: 'hidden', marginBottom: 8 }}>
                   <div
                     style={{
                       width: `${audioMonitorOn ? audioLevel : 0}%`,
@@ -678,8 +705,14 @@ export default function InterviewPage() {
                     }}
                   />
                 </div>
+                {audioMonitorOn && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: '#cbd5f5', marginBottom: 6 }}>
+                    <span>Avg: <strong>{avgAudioLevel}%</strong></span>
+                    <span>Peak Alerts: <strong style={{ color: noiseAlerts > 0 ? '#fca5a5' : '#6ee7b7' }}>{noiseAlerts}</strong></span>
+                  </div>
+                )}
                 <p style={{ fontSize: '0.68rem', color: '#94a3b8', lineHeight: 1.35 }}>
-                  Tracks overall room sound level from your browser mic. True 360° directional detection requires a multi-mic hardware array.
+                  Auto-monitors overall room sound level from your browser mic. True 360° directional detection requires a multi-mic hardware array.
                 </p>
               </div>
 

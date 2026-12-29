@@ -241,37 +241,105 @@ export default function ThreeInterviewerCanvas({
           }}
         />
 
-        {/* Animated Holographic Lip-Sync Glow Overlay on Mouth Area */}
+        {/* Natural Eyelid Blink Overlay aligned to the robot's glowing eyes */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            top: '30.5%',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: 82,
+            height: 16,
+            display: 'flex',
+            justifyContent: 'space-between',
+            pointerEvents: 'none',
+          }}
+        >
+          <span
+            style={{
+              width: 24,
+              height: 10,
+              borderRadius: '50%',
+              background: 'rgba(205, 218, 236, 0.92)',
+              opacity: 0,
+              animation: 'aiEyeBlink 4.4s ease-in-out infinite',
+            }}
+          />
+          <span
+            style={{
+              width: 24,
+              height: 10,
+              borderRadius: '50%',
+              background: 'rgba(205, 218, 236, 0.92)',
+              opacity: 0,
+              animation: 'aiEyeBlink 4.4s ease-in-out infinite',
+            }}
+          />
+        </div>
+
+        {/* Realistic Articulated Lip & Jaw Movement Overlay synced when speaking */}
         {isSpeaking && (
           <div
             aria-hidden="true"
             style={{
               position: 'absolute',
-              top: '38.8%',
+              top: '39.6%',
               left: '50%',
               transform: 'translateX(-50%)',
+              width: 46,
+              height: 22,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: 3,
-              padding: '2px 8px',
-              borderRadius: 999,
-              background: 'rgba(14, 165, 233, 0.28)',
-              boxShadow: '0 0 18px rgba(34, 211, 238, 0.9)',
               pointerEvents: 'none',
             }}
           >
-            {[0, 1, 2, 3, 4].map((i) => (
-              <span
-                key={i}
+            <svg width="46" height="22" viewBox="0 0 46 22" style={{ overflow: 'visible' }}>
+              <defs>
+                <linearGradient id="mouthGlowGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#0f172a" />
+                  <stop offset="50%" stopColor="#1e3a5f" />
+                  <stop offset="100%" stopColor="#0ea5e9" />
+                </linearGradient>
+              </defs>
+              {/* Moving lower jaw shadow */}
+              <ellipse
+                cx="23"
+                cy="11"
+                rx="15"
+                ry="2.5"
+                fill="url(#mouthGlowGrad)"
+                stroke="rgba(125, 211, 252, 0.85)"
+                strokeWidth="1.2"
                 style={{
-                  width: 3,
-                  borderRadius: 99,
-                  background: '#67e8f9',
-                  animation: `aiLipSync 0.34s ease-in-out ${i * 0.06}s infinite alternate`,
+                  transformOrigin: '23px 11px',
+                  animation: 'aiMouthOpen 0.24s ease-in-out infinite alternate',
                 }}
               />
-            ))}
+              {/* Inner glowing voice teeth/bar */}
+              <rect
+                x="14"
+                y="9.5"
+                width="18"
+                height="2.2"
+                rx="1.1"
+                fill="#7dd3fc"
+                opacity="0.8"
+                style={{
+                  transformOrigin: '23px 10.6px',
+                  animation: 'aiInnerVoice 0.24s ease-in-out infinite alternate',
+                }}
+              />
+              {/* Subtle upper lip highlight */}
+              <path
+                d="M 9 9.5 Q 23 7 37 9.5"
+                fill="none"
+                stroke="rgba(226, 232, 240, 0.72)"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            </svg>
           </div>
         )}
       </div>
@@ -408,9 +476,19 @@ export default function ThreeInterviewerCanvas({
           50% { transform: translateY(-2px) rotate(0.4deg) scale(1.018); }
           75% { transform: translateY(-6px) rotate(0.7deg) scale(1.028); }
         }
-        @keyframes aiLipSync {
-          0% { height: 2px; opacity: 0.6; }
-          100% { height: 9px; opacity: 1; }
+        @keyframes aiEyeBlink {
+          0%, 92%, 100% { opacity: 0; transform: scaleY(0.1); }
+          95%, 97% { opacity: 0.95; transform: scaleY(1); }
+        }
+        @keyframes aiMouthOpen {
+          0% { transform: scaleY(0.45) scaleX(0.92); opacity: 0.65; }
+          45% { transform: scaleY(1.9) scaleX(1.04); opacity: 0.95; }
+          75% { transform: scaleY(1.1) scaleX(0.98); opacity: 0.85; }
+          100% { transform: scaleY(2.3) scaleX(1.08); opacity: 0.98; }
+        }
+        @keyframes aiInnerVoice {
+          0% { opacity: 0.2; transform: scaleX(0.5); }
+          100% { opacity: 0.95; transform: scaleX(1.05); }
         }
         @keyframes aiVoiceBar {
           0% { height: 5px; }
