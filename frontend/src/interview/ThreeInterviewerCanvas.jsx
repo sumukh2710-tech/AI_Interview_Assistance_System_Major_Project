@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import avatarPortrait from '../assets/card-3d-avatar.jpg';
 
 export default function ThreeInterviewerCanvas({
   isSpeaking = false,
@@ -13,8 +13,6 @@ export default function ThreeInterviewerCanvas({
   const speakingRef = useRef(isSpeaking);
   const stateRef = useRef(state);
   const audioRef = useRef(audioLevel);
-
-  const [loadState, setLoadState] = useState('loading'); // loading | ready | error
 
   useEffect(() => {
     speakingRef.current = isSpeaking;
@@ -43,7 +41,6 @@ export default function ThreeInterviewerCanvas({
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     } catch (_err) {
-      setLoadState('error');
       return undefined;
     }
 
@@ -51,156 +48,85 @@ export default function ThreeInterviewerCanvas({
     const height = container.clientHeight || 420;
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
     renderer.setClearColor(0x000000, 0);
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
+    camera.position.set(0, 0, 5.2);
 
-    const camera = new THREE.PerspectiveCamera(28, width / height, 0.05, 100);
-    camera.position.set(0, 1.56, 1.55);
-    camera.lookAt(0, 1.48, 0);
-
-    // Warm natural key light + cool cyan/purple studio rim lights
-    const hemi = new THREE.HemisphereLight(0xf1f5ff, 0x3b2c78, 1.5);
-    scene.add(hemi);
-
-    const keyLight = new THREE.DirectionalLight(0xfff7ed, 2.2);
-    keyLight.position.set(1.2, 2.6, 2.4);
-    scene.add(keyLight);
-
-    const cyanRim = new THREE.DirectionalLight(0x38bdf8, 1.4);
-    cyanRim.position.set(-2.2, 1.8, -1.0);
-    scene.add(cyanRim);
-
-    const purpleRim = new THREE.DirectionalLight(0xc084fc, 1.3);
-    purpleRim.position.set(2.2, 1.8, -1.2);
-    scene.add(purpleRim);
-
-    // Background Glowing Holo Rings
+    // Floating holographic rings
     const ring1Mat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       transparent: true,
       opacity: 0.25,
     });
-    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.006, 12, 120), ring1Mat);
-    ring1.position.set(0, 1.48, -0.75);
+    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.014, 16, 128), ring1Mat);
+    ring1.position.set(0, 0.2, -1.2);
     scene.add(ring1);
 
     const ring2Mat = new THREE.MeshBasicMaterial({
       color: 0xa78bfa,
       transparent: true,
-      opacity: 0.2,
+      opacity: 0.22,
     });
-    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.005, 12, 120), ring2Mat);
-    ring2.position.set(0, 1.48, -0.88);
+    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(2.85, 0.012, 16, 128), ring2Mat);
+    ring2.position.set(0, 0.2, -1.5);
     scene.add(ring2);
 
-    // Flowing 3D Audio Wave Ribbons behind avatar
-    const wavePoints = 72;
+    // Subtle 3D flowing wave ribbon
+    const wavePoints = 84;
     const waveGeo = new THREE.BufferGeometry();
     const wavePos = new Float32Array(wavePoints * 3);
     for (let i = 0; i < wavePoints; i += 1) {
-      wavePos[i * 3] = (i / (wavePoints - 1) - 0.5) * 4.2;
-      wavePos[i * 3 + 1] = 1.45;
-      wavePos[i * 3 + 2] = -0.95;
+      wavePos[i * 3] = (i / (wavePoints - 1) - 0.5) * 11;
+      wavePos[i * 3 + 1] = -0.25;
+      wavePos[i * 3 + 2] = -0.9;
     }
     waveGeo.setAttribute('position', new THREE.BufferAttribute(wavePos, 3));
     const waveLine = new THREE.Line(
       waveGeo,
-      new THREE.LineBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.4 })
+      new THREE.LineBasicMaterial({
+        color: 0x67e8f9,
+        transparent: true,
+        opacity: 0.45,
+      })
     );
     scene.add(waveLine);
 
-    // Floating Particles
-    const pCount = 90;
+    const wave2Geo = waveGeo.clone();
+    const wave2Line = new THREE.Line(
+      wave2Geo,
+      new THREE.LineBasicMaterial({
+        color: 0xc084fc,
+        transparent: true,
+        opacity: 0.36,
+      })
+    );
+    wave2Line.position.y = 0.22;
+    scene.add(wave2Line);
+
+    // Luminous floating particles
+    const count = 120;
     const pGeo = new THREE.BufferGeometry();
-    const pPos = new Float32Array(pCount * 3);
-    for (let i = 0; i < pCount; i += 1) {
-      pPos[i * 3] = (Math.random() - 0.5) * 4.5;
-      pPos[i * 3 + 1] = Math.random() * 2.4 + 0.5;
-      pPos[i * 3 + 2] = -Math.random() * 2.2 - 0.35;
+    const pPos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) {
+      pPos[i * 3] = (Math.random() - 0.5) * 12;
+      pPos[i * 3 + 1] = (Math.random() - 0.5) * 6;
+      pPos[i * 3 + 2] = -Math.random() * 4 - 0.2;
     }
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
     const particles = new THREE.Points(
       pGeo,
-      new THREE.PointsMaterial({ color: 0x7dd3fc, size: 0.018, transparent: true, opacity: 0.7 })
+      new THREE.PointsMaterial({
+        color: 0x7dd3fc,
+        size: 0.045,
+        transparent: true,
+        opacity: 0.72,
+      })
     );
     scene.add(particles);
-
-    // Track morph target meshes & head/spine bones for real lip-sync, blinking & nods
-    const morphTargets = []; // { mesh, dict }
-    let headBone = null;
-    let neckBone = null;
-    let spineBone = null;
-    let avatarRoot = null;
-    let deskY = 1.15;
-
-    const loader = new GLTFLoader();
-    loader.load(
-      '/models/interviewer.glb',
-      (gltf) => {
-        avatarRoot = gltf.scene;
-
-        // Collect all morph targets & bones
-        avatarRoot.traverse((obj) => {
-          if (obj.isMesh && obj.morphTargetDictionary && obj.morphTargetInfluences) {
-            morphTargets.push({ mesh: obj, dict: obj.morphTargetDictionary });
-          }
-          if (obj.isBone) {
-            const n = obj.name.toLowerCase();
-            if (!headBone && (n === 'head' || n.includes('head'))) headBone = obj;
-            if (!neckBone && (n === 'neck' || n.includes('neck'))) neckBone = obj;
-            if (!spineBone && (n.includes('spine1') || n.includes('spine2') || n === 'spine')) {
-              spineBone = obj;
-            }
-          }
-        });
-
-        // Auto-frame camera squarely on head & upper torso
-        const box = new THREE.Box3().setFromObject(avatarRoot);
-        const size = box.getSize(new THREE.Vector3());
-        const topY = box.max.y;
-        const headCenterY = topY - size.y * 0.125;
-        const targetY = topY - size.y * 0.165;
-        deskY = topY - size.y * 0.34;
-
-        camera.position.set(0, headCenterY, size.y * 0.52);
-        camera.lookAt(0, targetY, 0);
-
-        ring1.position.y = targetY;
-        ring2.position.y = targetY;
-
-        scene.add(avatarRoot);
-        setLoadState('ready');
-      },
-      undefined,
-      () => {
-        setLoadState('error');
-      }
-    );
-
-    const setMorph = (name, value) => {
-      for (let i = 0; i < morphTargets.length; i += 1) {
-        const { mesh, dict } = morphTargets[i];
-        const idx = dict[name];
-        if (idx !== undefined) {
-          mesh.morphTargetInfluences[idx] = THREE.MathUtils.lerp(
-            mesh.morphTargetInfluences[idx],
-            value,
-            0.35
-          );
-        }
-      }
-    };
-
-    const VISEME_NAMES = ['viseme_aa', 'viseme_E', 'viseme_I', 'viseme_O', 'viseme_U', 'viseme_PP', 'viseme_SS'];
-
-    let nextBlinkAt = 2.6;
-    let blinkEndAt = 0;
 
     const clock = new THREE.Clock();
     const animate = () => {
@@ -210,70 +136,28 @@ export default function ThreeInterviewerCanvas({
       const thinking = stateRef.current === 'thinking';
       const micEnergy = Math.min(1, audioRef.current / 70);
 
-      // Real 3D Eyelid Blinking every ~3.2-4.8s
-      if (t >= nextBlinkAt) {
-        blinkEndAt = t + 0.18;
-        nextBlinkAt = t + 3.0 + Math.random() * 2.2;
-      }
-      const blinkVal = t < blinkEndAt ? 1.0 : 0.0;
-      setMorph('eyeBlinkLeft', blinkVal);
-      setMorph('eyeBlinkRight', blinkVal);
-      setMorph('eyesClosed', blinkVal);
-
-      // Subtle welcoming smile
-      setMorph('mouthSmileLeft', speaking ? 0.18 : 0.28);
-      setMorph('mouthSmileRight', speaking ? 0.18 : 0.28);
-      setMorph('browInnerUp', speaking ? 0.15 + Math.abs(Math.sin(t * 2.8)) * 0.18 : 0.05);
-
-      // REAL 3D Jaw & Lip Movement synced during speech
-      if (speaking) {
-        const jawWave =
-          0.18 +
-          Math.abs(Math.sin(t * 9.5)) * 0.42 +
-          Math.abs(Math.sin(t * 14.3)) * 0.25;
-        setMorph('jawOpen', Math.min(0.82, jawWave));
-        setMorph('mouthOpen', Math.min(0.75, jawWave * 0.9));
-
-        // Cycle through Oculus visemes naturally like spoken syllables
-        const activeIdx = Math.floor(t * 6.5) % VISEME_NAMES.length;
-        VISEME_NAMES.forEach((vName, idx) => {
-          setMorph(vName, idx === activeIdx ? 0.65 : 0.0);
-        });
-      } else {
-        setMorph('jawOpen', 0.0);
-        setMorph('mouthOpen', 0.0);
-        VISEME_NAMES.forEach((vName) => setMorph(vName, 0.0));
-      }
-
-      // Natural head nods, breathing & listening tilt
-      if (headBone) {
-        headBone.rotation.y = Math.sin(t * 0.65) * (speaking ? 0.09 : 0.05);
-        headBone.rotation.x =
-          (speaking ? Math.sin(t * 4.2) * 0.045 : Math.sin(t * 0.9) * 0.015) +
-          (thinking ? 0.05 : 0);
-        headBone.rotation.z = Math.sin(t * 0.48) * 0.025;
-      }
-      if (neckBone) {
-        neckBone.rotation.x = Math.sin(t * 1.1) * 0.012;
-      }
-      if (spineBone) {
-        spineBone.rotation.x = Math.sin(t * 1.35) * 0.014;
-      }
-
-      // Keep audio-reactive wave ribbon alive behind avatar
       const wArr = waveGeo.attributes.position.array;
-      const amp = speaking ? 0.14 : thinking ? 0.08 : 0.04 + micEnergy * 0.12;
-      const speed = speaking ? 5.2 : 1.6 + micEnergy * 2.0;
+      const w2Arr = wave2Geo.attributes.position.array;
+      const amp = speaking ? 0.48 : thinking ? 0.24 : 0.14 + micEnergy * 0.45;
+      const speed = speaking ? 5.6 : thinking ? 2.5 : 1.2 + micEnergy * 2.4;
+
       for (let i = 0; i < wavePoints; i += 1) {
         const x = wArr[i * 3];
-        wArr[i * 3 + 1] = deskY + 0.34 + Math.sin(x * 2.1 + t * speed) * amp;
+        wArr[i * 3 + 1] = Math.sin(x * 0.85 + t * speed) * amp - 0.15;
+        w2Arr[i * 3 + 1] = Math.cos(x * 0.7 - t * speed * 0.9) * (amp * 0.85) + 0.05;
       }
       waveGeo.attributes.position.needsUpdate = true;
+      wave2Geo.attributes.position.needsUpdate = true;
 
-      ring1.rotation.z = t * (speaking ? 0.35 : 0.08);
-      ring2.rotation.z = -t * (speaking ? 0.22 : 0.05);
-      ring1Mat.opacity = speaking ? 0.48 : 0.22 + micEnergy * 0.25;
-      particles.rotation.y = Math.sin(t * 0.14) * 0.08;
+      ring1.rotation.z = t * (speaking ? 0.42 : 0.1);
+      ring2.rotation.z = -t * (speaking ? 0.28 : 0.06);
+      const ringScale = 1 + (speaking ? Math.sin(t * 9) * 0.03 : micEnergy * 0.05);
+      ring1.scale.set(ringScale, ringScale, 1);
+      ring1Mat.opacity = speaking ? 0.56 : thinking ? 0.36 : 0.2 + micEnergy * 0.35;
+      ring2Mat.opacity = speaking ? 0.42 : 0.2;
+
+      particles.rotation.y = Math.sin(t * 0.14) * 0.09;
+      particles.position.y = Math.sin(t * 0.35) * 0.08;
 
       renderer.render(scene, camera);
     };
@@ -305,10 +189,13 @@ export default function ThreeInterviewerCanvas({
         minHeight: 420,
         overflow: 'hidden',
         background:
-          'radial-gradient(circle at 50% 35%, rgba(68, 82, 198, 0.52) 0%, rgba(26, 29, 80, 0.94) 56%, rgba(13, 15, 42, 0.99) 100%)',
+          'radial-gradient(circle at 50% 35%, rgba(64, 78, 188, 0.52) 0%, rgba(26, 29, 80, 0.94) 56%, rgba(13, 15, 42, 0.99) 100%)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
       }}
     >
-      {/* Ambient panoramic studio glow */}
+      {/* Ambient panoramic backdrop glow */}
       <div
         style={{
           position: 'absolute',
@@ -319,58 +206,51 @@ export default function ThreeInterviewerCanvas({
         }}
       />
 
-      {/* Full Three.js 3D Scene */}
+      {/* Sleek White-and-Silver AI Humanoid Interviewer matching reference design */}
       <div
-        ref={canvasHostRef}
         style={{
           position: 'relative',
           zIndex: 2,
-          width: '100%',
-          height: '100%',
-          minHeight: 420,
+          height: 390,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          animation: isSpeaking
+            ? 'aiTalkMotion 1.15s ease-in-out infinite'
+            : 'aiBreathe 4.2s ease-in-out infinite',
+        }}
+      >
+        <img
+          src={avatarPortrait}
+          alt="3D AI Interviewer"
+          style={{
+            height: 385,
+            width: 'auto',
+            objectFit: 'contain',
+            maskImage:
+              'radial-gradient(ellipse 68% 78% at 50% 48%, rgba(0,0,0,1) 58%, rgba(0,0,0,0) 99%)',
+            WebkitMaskImage:
+              'radial-gradient(ellipse 68% 78% at 50% 48%, rgba(0,0,0,1) 58%, rgba(0,0,0,0) 99%)',
+            filter: isSpeaking
+              ? 'drop-shadow(0 0 28px rgba(34, 211, 238, 0.48)) brightness(1.06)'
+              : state === 'thinking'
+              ? 'drop-shadow(0 0 22px rgba(167, 139, 250, 0.42))'
+              : 'drop-shadow(0 18px 34px rgba(6, 8, 28, 0.6))',
+            transition: 'filter 0.3s ease',
+          }}
+        />
+      </div>
+
+      {/* Live Three.js WebGL Holographic Rings, Waves & Particles */}
+      <div
+        ref={canvasHostRef}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          zIndex: 3,
+          pointerEvents: 'none',
         }}
       />
-
-      {/* Loading Indicator */}
-      {loadState === 'loading' && (
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            zIndex: 4,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 10,
-            color: '#cbd5f5',
-            fontSize: '0.9rem',
-            fontWeight: 600,
-          }}
-        >
-          <span className="spinner" style={{ color: '#22d3ee', width: 28, height: 28 }} />
-          <span>Loading 3D AI Interviewer...</span>
-        </div>
-      )}
-
-      {loadState === 'error' && (
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            zIndex: 4,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#fca5a5',
-            fontSize: '0.9rem',
-            padding: 20,
-            textAlign: 'center',
-          }}
-        >
-          Could not load 3D avatar model (`/models/interviewer.glb`). Voice interview features remain fully active.
-        </div>
-      )}
 
       {/* Optional Candidate Camera Self-View (PiP) */}
       {cameraStream && (
@@ -419,7 +299,7 @@ export default function ThreeInterviewerCanvas({
         </div>
       )}
 
-      {/* Live Speaking / Listening Pill */}
+      {/* Voice / Status Wave Indicator above Desk */}
       <div
         style={{
           position: 'absolute',
@@ -432,7 +312,7 @@ export default function ThreeInterviewerCanvas({
           gap: 5,
           padding: '6px 14px',
           borderRadius: 999,
-          background: 'rgba(13, 17, 46, 0.8)',
+          background: 'rgba(13, 17, 46, 0.78)',
           border: isSpeaking
             ? '1px solid rgba(34, 211, 238, 0.78)'
             : '1px solid rgba(167, 139, 250, 0.35)',
@@ -483,6 +363,14 @@ export default function ThreeInterviewerCanvas({
       />
 
       <style>{`
+        @keyframes aiBreathe {
+          0%, 100% { transform: translateY(0px) scale(1); }
+          50% { transform: translateY(-4px) scale(1.012); }
+        }
+        @keyframes aiTalkMotion {
+          0%, 100% { transform: translateY(0px) rotate(0deg) scale(1.01); }
+          50% { transform: translateY(-5px) rotate(0.4deg) scale(1.022); }
+        }
         @keyframes aiVoiceBar {
           0% { height: 5px; }
           100% { height: 18px; }
