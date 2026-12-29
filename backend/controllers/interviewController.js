@@ -35,18 +35,7 @@ async function startSession(req, res, next) {
           .join('; ')}. Experience: ${(latestAnalysis.parsedProfile?.workExperience || []).join('; ')}.`
       : '';
 
-    const firstQ = await generateInterviewQuestionWithAI({
-      targetRole,
-      technicalDomain,
-      experienceLevel,
-      category,
-      resumeSummary,
-      extractedSkills: latestAnalysis?.extractedSkills || [],
-      previousQA: [],
-      questionIndex: 1,
-      maxQuestions,
-      customInstructions: settings?.interviewDefaults?.customPromptInstructions || '',
-    });
+    const introQuestionText = `Hello and welcome! First, please introduce yourself — tell me a little about your background, key skills, and what excites you about the ${targetRole} role in ${technicalDomain}.`;
 
     const session = await InterviewSession.create({
       userId: req.user._id,
@@ -59,17 +48,17 @@ async function startSession(req, res, next) {
       maxQuestions,
       status: 'in_progress',
       startedAt: new Date(),
-      aiModel: firstQ.aiModel || '',
+      aiModel: 'opening-intro',
     });
 
     const questionDoc = await InterviewQuestion.create({
       sessionId: session._id,
       userId: req.user._id,
       orderIndex: 1,
-      questionText: firstQ.questionText,
-      category: firstQ.category,
-      focusSkill: firstQ.focusSkill,
-      difficulty: firstQ.difficulty,
+      questionText: introQuestionText,
+      category: 'Introduction',
+      focusSkill: 'Communication & Self-Introduction',
+      difficulty: 'Beginner',
     });
 
     await CandidateProfile.findOneAndUpdate(

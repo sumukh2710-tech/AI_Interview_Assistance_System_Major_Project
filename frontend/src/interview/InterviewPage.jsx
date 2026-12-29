@@ -348,49 +348,85 @@ export default function InterviewPage() {
                 </div>
 
                 {currentQuestion && (
-                  <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                    <button
-                      type="button"
-                      onClick={toggleListening}
-                      className={`btn ${isListening ? 'btn-danger' : 'btn-glass'}`}
-                      style={{ padding: '10px 13px' }}
-                      title={isListening ? 'Stop voice recording' : 'Answer using microphone'}
-                    >
-                      {isListening ? <MicOff size={18} /> : <Mic size={18} />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTtsMuted((m) => !m);
-                        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-                      }}
-                      className="btn btn-glass"
-                      style={{ padding: '10px 13px' }}
-                      title="Toggle AI Voice"
-                    >
-                      {ttsMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-                    </button>
-
-                    <input
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <textarea
+                      rows={4}
                       value={answerText}
                       onChange={(e) => setAnswerText(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && !loading && handleSubmitAnswer()}
-                      placeholder={isListening ? 'Listening... speak your answer now' : 'Speak via mic or type your answer here...'}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !loading) {
+                          e.preventDefault();
+                          handleSubmitAnswer();
+                        }
+                      }}
+                      placeholder={
+                        isListening
+                          ? 'Listening carefully... speak your answer and watch your words appear here live!'
+                          : 'Click the mic to speak your answer, or type your full response here so you can clearly review what you say (Ctrl+Enter to send)...'
+                      }
                       style={{
-                        flex: 1,
-                        background: 'rgba(255,255,255,0.1)',
-                        color: '#fff',
-                        border: '1px solid rgba(138,130,255,0.35)',
-                        borderRadius: 999,
-                        padding: '10px 16px',
-                        fontSize: '0.9rem',
+                        width: '100%',
+                        minHeight: 112,
+                        resize: 'vertical',
+                        background: isListening
+                          ? 'rgba(20, 210, 235, 0.14)'
+                          : 'rgba(255, 255, 255, 0.1)',
+                        color: '#ffffff',
+                        border: isListening
+                          ? '1.5px solid #22d3ee'
+                          : '1px solid rgba(138, 130, 255, 0.42)',
+                        borderRadius: 14,
+                        padding: '13px 16px',
+                        fontSize: '0.96rem',
+                        lineHeight: 1.55,
                         outline: 'none',
+                        boxShadow: isListening
+                          ? '0 0 22px rgba(34, 211, 238, 0.28)'
+                          : 'inset 0 2px 10px rgba(8, 10, 30, 0.25)',
                       }}
                     />
 
-                    <button type="button" onClick={handleSubmitAnswer} disabled={loading || !answerText.trim()} className="btn btn-cyan" style={{ padding: '10px 18px' }}>
-                      <Send size={16} /> {loading ? 'Evaluating...' : 'Send'}
-                    </button>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={toggleListening}
+                          className={`btn ${isListening ? 'btn-danger' : 'btn-glass'}`}
+                          style={{ padding: '9px 14px', fontSize: '0.84rem' }}
+                          title={isListening ? 'Stop voice recording' : 'Answer using microphone'}
+                        >
+                          {isListening ? <MicOff size={16} /> : <Mic size={16} />}
+                          <span>{isListening ? 'Stop Mic' : 'Speak'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTtsMuted((m) => !m);
+                            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+                          }}
+                          className="btn btn-glass"
+                          style={{ padding: '9px 13px' }}
+                          title="Toggle AI Voice"
+                        >
+                          {ttsMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                        </button>
+                        <span style={{ fontSize: '0.78rem', color: isListening ? '#67e8f9' : '#94a3b8' }}>
+                          {isListening
+                            ? '● Recording live transcript...'
+                            : `${answerText.trim() ? answerText.trim().split(/\s+/).length : 0} words • Ctrl+Enter to send`}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleSubmitAnswer}
+                        disabled={loading || !answerText.trim()}
+                        className="btn btn-cyan"
+                        style={{ padding: '10px 22px' }}
+                      >
+                        <Send size={16} /> {loading ? 'Evaluating...' : 'Submit Answer'}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

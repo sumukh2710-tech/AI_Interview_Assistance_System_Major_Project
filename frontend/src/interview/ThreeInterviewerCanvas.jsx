@@ -1,11 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import avatarPortrait from '../assets/card-3d-avatar.jpg';
 
 export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'idle' }) {
-  const mountRef = useRef(null);
+  const canvasHostRef = useRef(null);
   const speakingRef = useRef(isSpeaking);
   const stateRef = useRef(state);
-  const [webglError, setWebglError] = useState(false);
 
   useEffect(() => {
     speakingRef.current = isSpeaking;
@@ -16,7 +16,7 @@ export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'id
   }, [state]);
 
   useEffect(() => {
-    const container = mountRef.current;
+    const container = canvasHostRef.current;
     if (!container) return undefined;
 
     let renderer;
@@ -24,278 +24,116 @@ export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'id
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     } catch (_err) {
-      setWebglError(true);
       return undefined;
     }
 
-    const width = container.clientWidth || 760;
-    const height = container.clientHeight || 460;
+    const width = container.clientWidth || 780;
+    const height = container.clientHeight || 420;
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.setClearColor(0x000000, 0);
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
+    camera.position.set(0, 0, 5.2);
 
-    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
-    camera.position.set(0, 1.35, 3.85);
-    camera.lookAt(0, 1.15, 0);
+    // Floating holographic rings
+    const ring1Mat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.24,
+    });
+    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.014, 16, 128), ring1Mat);
+    ring1.position.set(0, 0.2, -1.2);
+    scene.add(ring1);
 
-    // Studio Lighting (cool cyan rim + warm key + purple ambient)
-    const ambient = new THREE.AmbientLight(0x8892ff, 0.9);
-    scene.add(ambient);
-
-    const keyLight = new THREE.DirectionalLight(0xeef6ff, 1.8);
-    keyLight.position.set(2.5, 4, 3.5);
-    scene.add(keyLight);
-
-    const cyanRim = new THREE.PointLight(0x14d2eb, 4.2, 12);
-    cyanRim.position.set(-2.4, 1.8, 1.4);
-    scene.add(cyanRim);
-
-    const purpleRim = new THREE.PointLight(0xa55cf9, 3.6, 12);
-    purpleRim.position.set(2.6, 2.1, -0.5);
-    scene.add(purpleRim);
-
-    // Background Glowing Holo Rings & Particles
-    const ringGeo = new THREE.TorusGeometry(2.1, 0.015, 16, 120);
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.3 });
-    const bgRing = new THREE.Mesh(ringGeo, ringMat);
-    bgRing.position.set(0, 1.3, -1.6);
-    scene.add(bgRing);
-
-    const ring2 = new THREE.Mesh(
-      new THREE.TorusGeometry(2.55, 0.01, 16, 120),
-      new THREE.MeshBasicMaterial({ color: 0xa78bfa, transparent: true, opacity: 0.26 })
-    );
-    ring2.position.set(0, 1.3, -1.9);
+    const ring2Mat = new THREE.MeshBasicMaterial({
+      color: 0xa78bfa,
+      transparent: true,
+      opacity: 0.22,
+    });
+    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(2.85, 0.01, 16, 128), ring2Mat);
+    ring2.position.set(0, 0.2, -1.5);
     scene.add(ring2);
 
-    const particleCount = 140;
-    const pGeo = new THREE.BufferGeometry();
-    const pPositions = new Float32Array(particleCount * 3);
-    for (let i = 0; i < particleCount; i += 1) {
-      pPositions[i * 3] = (Math.random() - 0.5) * 9;
-      pPositions[i * 3 + 1] = Math.random() * 4.5 - 0.3;
-      pPositions[i * 3 + 2] = -Math.random() * 4 - 0.8;
+    // Subtle 3D flowing wave ribbon
+    const wavePoints = 80;
+    const waveGeo = new THREE.BufferGeometry();
+    const wavePos = new Float32Array(wavePoints * 3);
+    for (let i = 0; i < wavePoints; i += 1) {
+      wavePos[i * 3] = (i / (wavePoints - 1) - 0.5) * 11;
+      wavePos[i * 3 + 1] = -0.35;
+      wavePos[i * 3 + 2] = -0.9;
     }
-    pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+    waveGeo.setAttribute('position', new THREE.BufferAttribute(wavePos, 3));
+    const waveMat = new THREE.LineBasicMaterial({
+      color: 0x67e8f9,
+      transparent: true,
+      opacity: 0.42,
+    });
+    const waveLine = new THREE.Line(waveGeo, waveMat);
+    scene.add(waveLine);
+
+    const wave2Geo = waveGeo.clone();
+    const wave2Mat = new THREE.LineBasicMaterial({
+      color: 0xc084fc,
+      transparent: true,
+      opacity: 0.36,
+    });
+    const wave2Line = new THREE.Line(wave2Geo, wave2Mat);
+    wave2Line.position.y = 0.22;
+    scene.add(wave2Line);
+
+    // Luminous floating particles
+    const count = 120;
+    const pGeo = new THREE.BufferGeometry();
+    const pPos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) {
+      pPos[i * 3] = (Math.random() - 0.5) * 12;
+      pPos[i * 3 + 1] = (Math.random() - 0.5) * 6;
+      pPos[i * 3 + 2] = -Math.random() * 4 - 0.2;
+    }
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
     const particles = new THREE.Points(
       pGeo,
-      new THREE.PointsMaterial({ color: 0x7dd3fc, size: 0.035, transparent: true, opacity: 0.65 })
+      new THREE.PointsMaterial({
+        color: 0x7dd3fc,
+        size: 0.042,
+        transparent: true,
+        opacity: 0.72,
+      })
     );
     scene.add(particles);
 
-    // Materials
-    const porcelainMat = new THREE.MeshStandardMaterial({
-      color: 0xe6ecfa,
-      roughness: 0.22,
-      metalness: 0.18,
-    });
-    const suitMat = new THREE.MeshStandardMaterial({
-      color: 0x1d2342,
-      roughness: 0.55,
-      metalness: 0.25,
-    });
-    const shirtMat = new THREE.MeshStandardMaterial({
-      color: 0xdde5f6,
-      roughness: 0.6,
-      metalness: 0.05,
-    });
-    const darkJointMat = new THREE.MeshStandardMaterial({
-      color: 0x11152c,
-      roughness: 0.35,
-      metalness: 0.7,
-    });
-    const cyanGlowMat = new THREE.MeshStandardMaterial({
-      color: 0x22d3ee,
-      emissive: 0x06b6d4,
-      emissiveIntensity: 1.6,
-      roughness: 0.2,
-    });
-
-    // Humanoid Interviewer Group
-    const avatar = new THREE.Group();
-    scene.add(avatar);
-
-    // Torso / Tailored Dark Suit Blazer
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.34, 1.05, 32), suitMat);
-    torso.position.y = 0.55;
-    torso.scale.set(1.18, 1, 0.62);
-    avatar.add(torso);
-
-    // Sleek Suit Shoulders
-    const shoulders = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.64, 16, 24), suitMat);
-    shoulders.rotation.z = Math.PI / 2;
-    shoulders.position.set(0, 0.9, 0);
-    shoulders.scale.set(1, 1, 0.82);
-    avatar.add(shoulders);
-
-    // Suit Lapels
-    const lapelGeo = new THREE.BoxGeometry(0.11, 0.56, 0.04);
-    const leftLapel = new THREE.Mesh(lapelGeo, darkJointMat);
-    leftLapel.position.set(-0.15, 0.82, 0.27);
-    leftLapel.rotation.z = -0.32;
-    avatar.add(leftLapel);
-
-    const rightLapel = new THREE.Mesh(lapelGeo, darkJointMat);
-    rightLapel.position.set(0.15, 0.82, 0.27);
-    rightLapel.rotation.z = 0.32;
-    avatar.add(rightLapel);
-
-    // Inner Shirt V & Cyan Tie Accent
-    const shirt = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.54, 16), shirtMat);
-    shirt.rotation.x = Math.PI;
-    shirt.position.set(0, 0.86, 0.26);
-    shirt.scale.set(1, 1, 0.28);
-    avatar.add(shirt);
-
-    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.38, 0.02), cyanGlowMat);
-    tie.position.set(0, 0.78, 0.285);
-    avatar.add(tie);
-
-    // Neck with glowing cyan circuits
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.135, 0.34, 24), darkJointMat);
-    neck.position.y = 1.18;
-    avatar.add(neck);
-
-    const neckRing1 = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.012, 12, 32), cyanGlowMat);
-    neckRing1.rotation.x = Math.PI / 2;
-    neckRing1.position.y = 1.12;
-    avatar.add(neckRing1);
-
-    const neckRing2 = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.01, 12, 32), cyanGlowMat);
-    neckRing2.rotation.x = Math.PI / 2;
-    neckRing2.position.y = 1.22;
-    avatar.add(neckRing2);
-
-    // Head Group
-    const headGroup = new THREE.Group();
-    headGroup.position.set(0, 1.56, 0);
-    avatar.add(headGroup);
-
-    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.29, 36, 36), porcelainMat);
-    cranium.scale.set(0.88, 1.08, 0.94);
-    headGroup.add(cranium);
-
-    // Ear audio pods
-    const earGeo = new THREE.CylinderGeometry(0.065, 0.065, 0.05, 20);
-    const leftEar = new THREE.Mesh(earGeo, darkJointMat);
-    leftEar.rotation.z = Math.PI / 2;
-    leftEar.position.set(-0.26, 0.02, 0);
-    headGroup.add(leftEar);
-
-    const rightEar = new THREE.Mesh(earGeo, darkJointMat);
-    rightEar.rotation.z = Math.PI / 2;
-    rightEar.position.set(0.26, 0.02, 0);
-    headGroup.add(rightEar);
-
-    const leftEarGlow = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.008, 12, 24), cyanGlowMat);
-    leftEarGlow.rotation.y = Math.PI / 2;
-    leftEarGlow.position.set(-0.29, 0.02, 0);
-    headGroup.add(leftEarGlow);
-
-    const rightEarGlow = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.008, 12, 24), cyanGlowMat);
-    rightEarGlow.rotation.y = Math.PI / 2;
-    rightEarGlow.position.set(0.29, 0.02, 0);
-    headGroup.add(rightEarGlow);
-
-    // Eyes
-    const eyeGeo = new THREE.SphereGeometry(0.032, 16, 16);
-    const leftEye = new THREE.Mesh(eyeGeo, cyanGlowMat);
-    leftEye.position.set(-0.088, 0.035, 0.245);
-    leftEye.scale.set(1.15, 0.72, 0.5);
-    headGroup.add(leftEye);
-
-    const rightEye = new THREE.Mesh(eyeGeo, cyanGlowMat);
-    rightEye.position.set(0.088, 0.035, 0.245);
-    rightEye.scale.set(1.15, 0.72, 0.5);
-    headGroup.add(rightEye);
-
-    // Animated Mouth / Voice Bar
-    const mouth = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.014, 0.07, 8, 12),
-      new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x06b6d4,
-        emissiveIntensity: 0.9,
-        roughness: 0.3,
-      })
-    );
-    mouth.rotation.z = Math.PI / 2;
-    mouth.position.set(0, -0.095, 0.252);
-    headGroup.add(mouth);
-
-    // Forearms resting politely on glass desk
-    const armGeo = new THREE.CylinderGeometry(0.095, 0.08, 0.65, 16);
-    const leftArm = new THREE.Mesh(armGeo, suitMat);
-    leftArm.position.set(-0.52, 0.42, 0.32);
-    leftArm.rotation.set(Math.PI / 2.2, 0, -0.45);
-    avatar.add(leftArm);
-
-    const rightArm = new THREE.Mesh(armGeo, suitMat);
-    rightArm.position.set(0.52, 0.42, 0.32);
-    rightArm.rotation.set(Math.PI / 2.2, 0, 0.45);
-    avatar.add(rightArm);
-
-    // Sleek Reflective Dark Glass Desk
-    const desk = new THREE.Mesh(
-      new THREE.BoxGeometry(5.8, 0.08, 1.5),
-      new THREE.MeshStandardMaterial({
-        color: 0x151a3b,
-        roughness: 0.14,
-        metalness: 0.78,
-        transparent: true,
-        opacity: 0.9,
-      })
-    );
-    desk.position.set(0, 0.18, 0.85);
-    scene.add(desk);
-
-    const deskGlowEdge = new THREE.Mesh(
-      new THREE.BoxGeometry(5.8, 0.022, 0.03),
-      cyanGlowMat
-    );
-    deskGlowEdge.position.set(0, 0.21, 0.12);
-    scene.add(deskGlowEdge);
-
-    // Animation loop
     const clock = new THREE.Clock();
     const animate = () => {
       frameId = requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
-
-      // Subtle breathing motion
-      avatar.position.y = Math.sin(t * 1.6) * 0.018;
-
-      // Head natural sway / listening nod
+      const speaking = speakingRef.current;
       const thinking = stateRef.current === 'thinking';
-      headGroup.rotation.y = Math.sin(t * 0.7) * (thinking ? 0.12 : 0.06);
-      headGroup.rotation.x = Math.sin(t * 1.1) * 0.03 + (speakingRef.current ? Math.sin(t * 5.2) * 0.025 : 0);
 
-      // Blinking
-      const blinkCycle = t % 4.2;
-      const eyeScaleY = blinkCycle > 4.05 ? 0.1 : 0.72;
-      leftEye.scale.y = eyeScaleY;
-      rightEye.scale.y = eyeScaleY;
+      const wArr = waveGeo.attributes.position.array;
+      const w2Arr = wave2Geo.attributes.position.array;
+      const amp = speaking ? 0.38 : thinking ? 0.22 : 0.12;
+      const speed = speaking ? 4.8 : thinking ? 2.5 : 1.1;
 
-      // Speaking lip/glow animation
-      if (speakingRef.current) {
-        const speakPulse = 0.8 + Math.abs(Math.sin(t * 14)) * 2.1;
-        mouth.scale.set(speakPulse, 1, 1);
-        mouth.material.emissiveIntensity = 1.2 + Math.abs(Math.sin(t * 14)) * 1.6;
-        cyanGlowMat.emissiveIntensity = 1.5 + Math.abs(Math.sin(t * 6)) * 0.9;
-      } else {
-        mouth.scale.set(0.65, 1, 1);
-        mouth.material.emissiveIntensity = 0.45;
-        cyanGlowMat.emissiveIntensity = thinking ? 2.2 : 1.3;
+      for (let i = 0; i < wavePoints; i += 1) {
+        const x = wArr[i * 3];
+        wArr[i * 3 + 1] = Math.sin(x * 0.85 + t * speed) * amp - 0.15;
+        w2Arr[i * 3 + 1] = Math.cos(x * 0.7 - t * speed * 0.9) * (amp * 0.85) + 0.05;
       }
+      waveGeo.attributes.position.needsUpdate = true;
+      wave2Geo.attributes.position.needsUpdate = true;
 
-      bgRing.rotation.z = t * 0.08;
-      ring2.rotation.z = -t * 0.05;
+      ring1.rotation.z = t * (speaking ? 0.32 : 0.09);
+      ring2.rotation.z = -t * (speaking ? 0.22 : 0.06);
+      ring1Mat.opacity = speaking ? 0.45 : thinking ? 0.36 : 0.2;
+      ring2Mat.opacity = speaking ? 0.38 : 0.2;
+
       particles.rotation.y = Math.sin(t * 0.12) * 0.08;
+      particles.position.y = Math.sin(t * 0.3) * 0.08;
 
       renderer.render(scene, camera);
     };
@@ -303,8 +141,8 @@ export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'id
 
     const handleResize = () => {
       if (!container) return;
-      const w = container.clientWidth || 760;
-      const h = container.clientHeight || 460;
+      const w = container.clientWidth || 780;
+      const h = container.clientHeight || 420;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -318,40 +156,146 @@ export default function ThreeInterviewerCanvas({ isSpeaking = false, state = 'id
     };
   }, []);
 
-  if (webglError) {
-    return (
-      <div
-        style={{
-          height: '100%',
-          minHeight: 360,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: '#e2e8f0',
-          padding: 24,
-          textAlign: 'center',
-        }}
-      >
-        <p style={{ fontWeight: 700, fontSize: '1.05rem', marginBottom: 6 }}>
-          3D WebGL Preview Unavailable
-        </p>
-        <p style={{ fontSize: '0.86rem', color: '#94a3b8' }}>
-          Your browser or GPU disabled WebGL. Voice and AI interview features remain fully functional.
-        </p>
-      </div>
-    );
-  }
-
   return (
     <div
-      ref={mountRef}
       style={{
+        position: 'relative',
         width: '100%',
         height: '100%',
-        minHeight: 420,
-        position: 'relative',
+        minHeight: 410,
+        overflow: 'hidden',
+        background:
+          'radial-gradient(circle at 50% 35%, rgba(64, 78, 188, 0.55) 0%, rgba(28, 30, 82, 0.92) 56%, rgba(14, 16, 44, 0.98) 100%)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
       }}
-    />
+    >
+      {/* Ambient panoramic city-glow backdrop */}
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background:
+            'radial-gradient(ellipse at 20% 45%, rgba(165, 92, 249, 0.32), transparent 52%), radial-gradient(ellipse at 82% 40%, rgba(20, 210, 235, 0.26), transparent 50%)',
+          pointerEvents: 'none',
+        }}
+      />
+
+      {/* Photorealistic AI Humanoid Interviewer with subtle breathing motion */}
+      <div
+        style={{
+          position: 'relative',
+          zIndex: 2,
+          height: '100%',
+          minHeight: 390,
+          display: 'flex',
+          alignItems: 'flex-end',
+          justifyContent: 'center',
+          paddingTop: 14,
+          paddingBottom: 28,
+        }}
+      >
+        <img
+          src={avatarPortrait}
+          alt="3D AI Interviewer"
+          style={{
+            height: 365,
+            width: 'auto',
+            maxWidth: '92%',
+            objectFit: 'contain',
+            borderRadius: 18,
+            boxShadow: isSpeaking
+              ? '0 0 48px rgba(34, 211, 238, 0.52), 0 0 92px rgba(139, 92, 246, 0.38)'
+              : state === 'thinking'
+              ? '0 0 36px rgba(167, 139, 250, 0.45)'
+              : '0 20px 60px rgba(8, 10, 32, 0.65)',
+            transform: isSpeaking ? 'scale(1.018)' : 'scale(1)',
+            transition: 'box-shadow 0.35s ease, transform 0.35s ease',
+            maskImage: 'linear-gradient(180deg, rgba(0,0,0,1) 82%, rgba(0,0,0,0) 100%)',
+            WebkitMaskImage: 'linear-gradient(180deg, rgba(0,0,0,1) 82%, rgba(0,0,0,0) 100%)',
+            animation: 'aiBreathe 4.2s ease-in-out infinite',
+          }}
+        />
+      </div>
+
+      {/* Live Three.js WebGL Holographic Rings, Waves & Particles Overlay */}
+      <div
+        ref={canvasHostRef}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          zIndex: 3,
+          pointerEvents: 'none',
+        }}
+      />
+
+      {/* Voice / Status Wave Indicator above Desk */}
+      <div
+        style={{
+          position: 'absolute',
+          bottom: 42,
+          left: '50%',
+          transform: 'translateX(-50%)',
+          zIndex: 4,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 5,
+          padding: '6px 14px',
+          borderRadius: 999,
+          background: 'rgba(13, 17, 46, 0.72)',
+          border: isSpeaking
+            ? '1px solid rgba(34, 211, 238, 0.7)'
+            : '1px solid rgba(167, 139, 250, 0.35)',
+          backdropFilter: 'blur(8px)',
+        }}
+      >
+        {[0, 1, 2, 3, 4].map((bar) => (
+          <span
+            key={bar}
+            style={{
+              width: 4,
+              height: isSpeaking ? 16 : 6,
+              borderRadius: 99,
+              background: isSpeaking ? '#22d3ee' : state === 'thinking' ? '#a78bfa' : '#64748b',
+              transition: 'height 0.2s ease',
+              animation: isSpeaking
+                ? `aiVoiceBar 0.75s ease-in-out ${bar * 0.1}s infinite alternate`
+                : 'none',
+            }}
+          />
+        ))}
+        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: isSpeaking ? '#67e8f9' : '#cbd5f5', marginLeft: 4 }}>
+          {isSpeaking ? 'AI Speaking' : state === 'thinking' ? 'AI Evaluating...' : 'AI Listening'}
+        </span>
+      </div>
+
+      {/* Sleek Dark Glass Conference Desk Edge */}
+      <div
+        style={{
+          position: 'absolute',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          height: 30,
+          zIndex: 4,
+          background:
+            'linear-gradient(180deg, rgba(24, 30, 74, 0.9) 0%, rgba(12, 15, 40, 0.98) 100%)',
+          borderTop: '2px solid rgba(34, 211, 238, 0.78)',
+          boxShadow: '0 -6px 26px rgba(34, 211, 238, 0.28)',
+        }}
+      />
+
+      <style>{`
+        @keyframes aiBreathe {
+          0%, 100% { transform: translateY(0px) scale(1); }
+          50% { transform: translateY(-4px) scale(1.012); }
+        }
+        @keyframes aiVoiceBar {
+          0% { height: 5px; }
+          100% { height: 18px; }
+        }
+      `}</style>
+    </div>
   );
 }
