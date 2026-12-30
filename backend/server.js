@@ -20,9 +20,26 @@ const app = express();
 
 // Security headers & CORS
 app.use(helmet());
+const allowedOrigins = config.frontendOrigin
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
 app.use(
   cors({
-    origin: config.frontendOrigin.split(',').map((o) => o.trim()),
+    origin: (origin, callback) => {
+      // Allow server-to-server / curl requests with no Origin header
+      if (!origin) return callback(null, true);
+      const clean = origin.replace(/\/+$/, '');
+      if (
+        allowedOrigins.includes(clean) ||
+        /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(clean) ||
+        /^https:\/\/[a-z0-9-]+\.netlify\.app$/i.test(clean)
+      ) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
     credentials: true,
   })
 );
